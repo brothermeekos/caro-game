@@ -23,6 +23,7 @@ self.addEventListener('message', async (ev: MessageEvent<Request>) => {
   try {
     const req = ev.data;
     if (req.type !== 'find') return;
+    try { console.debug(`[botWorker] received request id=${req.id} type=${req.type}`); } catch {};
  
     const bot = new IntermediateBot(req.size, req.options);
     // reconstruct Board-like object minimal for bot: bot only needs Board API used by findBestMove (place/unplace/getSize/getCell)
@@ -52,6 +53,7 @@ self.addEventListener('message', async (ev: MessageEvent<Request>) => {
     const side = req.side === 1 ? CellState.PLAYER_X : CellState.PLAYER_O;
     const mv = bot.findBestMove(board as any, side);
     const res: Response = { id: req.id, row: mv?.row ?? 0, col: mv?.col ?? 0, type: 'result' };
+    try { console.debug(`[botWorker] posting result id=${req.id} row=${res.row} col=${res.col}`); } catch {};
     (self as any).postMessage(res);
   } catch (err: any) {
     const res: Response = { id: (ev.data as any)?.id ?? -1, row: 0, col: 0, error: String(err), type: 'error' };

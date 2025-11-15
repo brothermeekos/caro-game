@@ -15,29 +15,37 @@ export class BotWorkerClient {
     const p = this.pending.get(id);
     if (!p) return;
     this.pending.delete(id);
-    if (msg.type === 'result') p.resolve({ row: msg.row, col: msg.col });
-    else p.reject(new Error(msg.error || 'worker error'));
+    try { console.debug(`[BotWorkerClient] received message id=${id} type=${msg.type}`); } catch {};
+    if (msg.type === 'result') {
+      p.resolve({ row: msg.row, col: msg.col });
+    } else {
+      p.reject(new Error(msg.error || 'worker error'));
+    }
   }
  
   findMove(boardArr: number[], size: number, side: number, options?: any, timeoutMs: number = 5000) {
     const id = this.nextId++;
     return new Promise<{ row:number, col:number }>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      let timer: any = null;
+      const wrappedResolve = (v: any) => {
+        try { if (timer) clearTimeout(timer); } catch {};
+        try { resolve(v); } catch {};
+      };
+      const wrappedReject = (e: any) => {
+        try { if (timer) clearTimeout(timer); } catch {};
+        try { reject(e); } catch {};
+      };
+
+      this.pending.set(id, { resolve: wrappedResolve, reject: wrappedReject });
+      try { console.debug(`[BotWorkerClient] sending find request id=${id}`); } catch {};
       this.worker.postMessage({ id, board: boardArr, size, side, options, type: 'find' });
       if (timeoutMs > 0) {
-        const timer = setTimeout(() => {
+        timer = setTimeout(() => {
           if (this.pending.has(id)) {
             this.pending.delete(id);
-            reject(new Error('bot timeout'));
+            try { wrappedReject(new Error('bot timeout')); } catch {};
           }
         }, timeoutMs);
-        // wrap resolve/reject so timer is cleared
-        const origResolve = resolve;
-        const origReject = reject;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (resolve as any) = (v:any) => { clearTimeout(timer); origResolve(v); };
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (reject as any) = (e:any) => { clearTimeout(timer); origReject(e); };
       }
     });
   }

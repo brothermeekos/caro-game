@@ -59,6 +59,8 @@ export function evaluateBoard(
   const oppCounts = countPatterns(board, opp, winLength);
  
   // Threat detection by simulating moves on empty nearby cells
+  // Detect tactical threats around the board. Use a slightly larger local radius
+  // in threat detection so defensive patterns are caught earlier.
   const playerThreatScore = detectThreats(board, playerMark, winLength, requireOpenEnd, w);
   const oppThreatScore = detectThreats(board, opp, winLength, requireOpenEnd, w);
  
@@ -85,9 +87,17 @@ export function evaluateBoard(
  
   const centerBonus = computeCenterControl(board, playerMark) * w.centerWeight - computeCenterControl(board, opp) * w.centerWeight;
  
+  // If either side already has a five, return a decisive value to prioritize
+  // immediate wins/blocks during search.
+  if (playerCounts.five > 0) return w.five * 10;
+  if (oppCounts.five > 0) return -w.five * 10;
+
   let score = 0;
   score += patternScorePlayer - patternScoreOpp;
-  score += playerThreatScore - oppThreatScore;
+  // Favor defense: weight opponent threats more heavily so the bot prioritizes
+  // blocking dangerous lines. The multiplier can be tuned (1.5-2.0 recommended).
+  const threatDefenseMultiplier = 1.8;
+  score += playerThreatScore - threatDefenseMultiplier * oppThreatScore;
   score += mobilityScore + centerBonus;
  
   return score;

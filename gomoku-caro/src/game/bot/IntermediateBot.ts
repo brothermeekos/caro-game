@@ -4,7 +4,6 @@ import { Zobrist } from './Zobrist';
 import { TranspositionTable } from './TranspositionTable';
 import { evaluateBoard, EvaluationWeights as EvalWeights } from './Evaluator';
 import { MoveProvider } from '../player';
-import { createBotWorkerClient } from './BotWorkerClient';
 import { countConsecutiveInDirection } from '../../utils/validator';
  
 export type BotOptions = {
@@ -65,9 +64,14 @@ export class IntermediateBot {
             flat.push(mapCell(grid[r][c]));
           }
         }
-        const client = createBotWorkerClient();
+        // Dynamically import the worker client here to avoid a circular import
+        // (botWorker -> IntermediateBot -> BotWorkerClient -> botWorker).
+        const mod = await import('./BotWorkerClient');
+        const client = mod.createBotWorkerClient();
         try {
-          const res = await client.findMove(flat, size, mapCell(mark), { ...this.options }, this.options.timeLimitMs + 200);
+          try { console.debug(`[IntermediateBot] sending worker request size=${size} mark=${mapCell(mark)}`); } catch {};
+          const res = await client.findMove(flat, size, mapCell(mark), { ...this.options }, this.options.timeLimitMs + 2000);
+          try { console.debug(`[IntermediateBot] worker returned ${res?.row},${res?.col}`); } catch {};
           if (!res) return null;
           return { row: res.row, col: res.col };
         } finally {

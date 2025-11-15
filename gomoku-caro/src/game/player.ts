@@ -31,8 +31,9 @@ export class Player implements PlayerInfo {
  
   // If this player has a move provider (bot/local AI), request a move
   getMove(board: Board): { row: number; col: number } | null {
-    if (!this.moveProvider) return null;
     try {
+      console.debug(`[Player] getMove called for ${this.name} mark=${this.mark} hasSync=${!!this.moveProvider}`);
+      if (!this.moveProvider) return null;
       return this.moveProvider(board, this.mark);
     } catch (err) {
       console.error('MoveProvider error', err);
@@ -43,6 +44,7 @@ export class Player implements PlayerInfo {
   // Async variant: returns a Promise resolving to a move or null.
   async getMoveAsync(board: Board): Promise<{ row: number; col: number } | null> {
     try {
+      console.debug(`[Player] getMoveAsync called for ${this.name} mark=${this.mark} hasAsync=${!!this.asyncMoveProvider} hasSync=${!!this.moveProvider}`);
       if (this.asyncMoveProvider) return await this.asyncMoveProvider(board, this.mark);
       // fallback to sync provider wrapped in Promise
       if (this.moveProvider) return Promise.resolve(this.moveProvider(board, this.mark));

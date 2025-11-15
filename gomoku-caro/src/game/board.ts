@@ -1,55 +1,141 @@
-import { CellState, PlayerInfo } from '../types';
-import { Board } from './board';
- 
-// A move provider returns a chosen position for the current player
-export type MoveProvider = (board: Board, mark: CellState) => { row: number; col: number } | null;
-// Async move provider used by workers / promises
-export type AsyncMoveProvider = (board: Board, mark: CellState) => Promise<{ row: number; col: number } | null>;
+import { CellState, Position, BoardConfig } from '../types';
  
 /**
- * Represents a player in the game
+ * Represents the game board
  */
-export class Player implements PlayerInfo {
-  readonly name: string;
-  readonly mark: CellState.PLAYER_X | CellState.PLAYER_O;
-  private moveProvider?: MoveProvider;
-  private asyncMoveProvider?: AsyncMoveProvider;
+export class Board {
+  private grid: CellState[][];
+  private readonly size: number;
  
-  constructor(name: string, mark: CellState.PLAYER_X | CellState.PLAYER_O, moveProvider?: MoveProvider, asyncMoveProvider?: AsyncMoveProvider) {
-    this.name = name;
-    this.mark = mark;
-    this.moveProvider = moveProvider;
-    this.asyncMoveProvider = asyncMoveProvider;
+  constructor(size: number = 15) {
+    this.size = size;
+    this.grid = this.createEmptyGrid();
   }
  
   /**
-   * Returns a string representation of the player
+   * Creates an empty grid
    */
-  toString(): string {
-    return `${this.name} (${this.mark})`;
+  private createEmptyGrid(): CellState[][] {
+    return Array(this.size)
+      .fill(null)
+      .map(() => Array(this.size).fill(CellState.EMPTY));
   }
  
-  // If this player has a move provider (bot/local AI), request a move
-  getMove(board: Board): { row: number; col: number } | null {
-    if (!this.moveProvider) return null;
-    try {
-      return this.moveProvider(board, this.mark);
-    } catch (err) {
-      console.error('MoveProvider error', err);
-      return null;
-    }
+  /**
+   * Gets the board size
+   */
+  getSize(): number {
+    return this.size;
   }
  
-  // Async variant: returns a Promise resolving to a move or null.
-  async getMoveAsync(board: Board): Promise<{ row: number; col: number } | null> {
-    try {
-      if (this.asyncMoveProvider) return await this.asyncMoveProvider(board, this.mark);
-      // fallback to sync provider wrapped in Promise
-      if (this.moveProvider) return Promise.resolve(this.moveProvider(board, this.mark));
-      return null;
-    } catch (err) {
-      console.error('AsyncMoveProvider error', err);
-      return null;
+  /**
+   * Gets the value of a cell
+   */
+  getCell(row: number, col: number): CellState {
+    if (!this.isValidPosition(row, col)) {
+      throw new Error(`Invalid position: (${row}, ${col})`);
     }
+    return this.grid[row][col];
+  }
+ 
+  /**
+   * Places a mark on the board
+   */
+  placeMove(row: number, col: number, mark: CellState): boolean {
+    if (!this.isValidPosition(row, col)) {
+      return false;
+    }
+   
+    if (!this.isCellEmpty(row, col)) {
+      return false;
+    }
+ 
+    this.grid[row][col] = mark;
+    return true;
+  }
+ 
+  /**
+   * Checks if a cell is empty
+   */
+  isCellEmpty(row: number, col: number): boolean {
+    return this.isValidPosition(row, col) && this.grid[row][col] === CellState.EMPTY;
+  }
+ 
+  /**
+   * Checks if a position is valid
+   */
+  isValidPosition(row: number, col: number): boolean {
+    return row >= 0 && row < this.size && col >= 0 && col < this.size;
+  }
+ 
+  /**
+   * Checks if the board is full
+   */
+  isFull(): boolean {
+    for (let row = 0; row < this.size; row++) {
+      for (let col = 0; col < this.size; col++) {
+        if (this.grid[row][col] === CellState.EMPTY) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+ 
+  /**
+   * Resets the board
+   */
+  reset(): void {
+    this.grid = this.createEmptyGrid();
+  }
+ 
+  /**
+   * Removes a mark from a cell (used by search undo)
+   */
+  unplaceMove(row: number, col: number): void {
+    if (!this.isValidPosition(row, col)) return;
+    this.grid[row][col] = CellState.EMPTY;
+  }
+ 
+  /**
+   * Gets a copy of the grid (for display purposes)
+   */
+  getGrid(): CellState[][] {
+    return this.grid.map(row => [...row]);
+  }
+ 
+  /**
+   * Gets display symbol for a cell
+   */
+  getCellDisplay(row: number, col: number): string {
+    const cell = this.getCell(row, col);
+    if (cell === CellState.PLAYER_X) return '🞩';
+    if (cell === CellState.PLAYER_O) return '🞅';
+    return '';
+  }
+ 
+  /**
+   * Displays the board in the console
+   */
+  display(): void {
+    console.log('\n   ' + Array.from({ length: this.size }, (_, i) =>
+      i.toString().padStart(2, ' ')
+    ).join(' '));
+    console.log('  ┌' + '───'.repeat(this.size) + '┐');
+   
+    for (let row = 0; row < this.size; row++) {
+      const rowStr = this.grid[row]
+        .map(cell => {
+          if (cell === CellState.PLAYER_X) return ' 🞩 ';
+          if (cell === CellState.PLAYER_O) return ' 🞅 ';
+          return ' . ';
+        })
+        .join('');
+      console.log(`${row.toString().padStart(2, ' ')}│${rowStr}│`);
+    }
+   
+    console.log('  └' + '───'.repeat(this.size) + '┘\n');
   }
 }
+ 
+ 
